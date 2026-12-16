@@ -22,7 +22,7 @@
 #                  "FileETag MTime Size", keep a .haxiam-bak of each changed
 #                  file, run configtest (restoring the backups if it fails)
 #                  and reload Apache gracefully.
-#     --url URL    also probe the live core, e.g. https://host/cdn/1.x.x/
+#     --url URL    also probe the live core, e.g. https://host/cdn/core/
 #                  (the URL build.js is served from). Add --host NAME to send
 #                  a Host header when probing http://localhost.
 #

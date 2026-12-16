@@ -106,6 +106,18 @@ sudo bash scripts/utilities/check-cache-headers.sh --fix               # comment
 
 `--fix` keeps a `.haxiam-bak` copy of each file it changes and restores them if `configtest` fails. The installer and upgrader run the scan as a report-only step.
 
+### The `/cdn/core/` path
+
+HAXiam serves the core from `/cdn/core/`, set in `_iamConfig/iamConfig.php` (`$HAXCMS->cdn`). The docroot's `cdn/` folder holds two links to the same core: `core` (used by HAXiam) and `1.x.x` (kept for published sites that name it). Browsers that visited while built files went out with no `Cache-Control` and a faked 2009 `Last-Modified` treat those copies as fresh for years under `/cdn/1.x.x/`. They never ask the server, so no header change reaches them, and `/cdn/core/` steps past them once. An install made before this change keeps `/cdn/1.x.x/` in its `_iamConfig/iamConfig.php` (installs never overwrite that file). To move it, run from the docroot's `cdn/` folder:
+
+```bash
+ln -sn ../../../iam/cores/HAXcms-1.x.x core     # same target as the 1.x.x link
+curl -sI https://<host>/cdn/core/build.js        # expect 200, Cache-Control: public, max-age=0
+sudo sed -i "s#'/cdn/1.x.x/'#'/cdn/core/'#" /var/www/iam/_iamConfig/iamConfig.php
+```
+
+Then reload PHP-FPM, and clear the anonymous page cache if it is on: cached pages still name `/cdn/1.x.x/`.
+
 ## Security
 
 Recurring security audits of this repo start from `SECURITY-AUDIT.md` (read order, scope, commands, regression guards, reporting convention); the current audit state lives in `security_best_practices_report.md`. Report vulnerabilities privately per the HAX policy (see `haxcms-php/SECURITY.md`), never as public issues.
