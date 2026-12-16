@@ -81,9 +81,15 @@ if (
 }
 unset($__azure_oidc, $__azure_bridge_err);
 // --------------------------------------------------------------------------
-// CDN so all paths resolve on front end from 1 place
+// CDN so all paths resolve on front end from 1 place. The docroot's cdn/
+// folder holds two links to the same core: core (used here) and 1.x.x (kept
+// for published sites that name it). Browsers that visited while built files
+// went out with no Cache-Control and a faked 2009 Last-Modified hold those
+// copies as fresh for years under 1.x.x/; core/ was never cached that way.
+// Deploys at this path are handled by the build ID in build.js
+// (haxtheweb/issues#2961), so the path itself never needs to change again.
 if ($HAXCMS) {
-  $HAXCMS->cdn = IAM_PROTOCOL . IAM_BASE_DOMAIN . '/cdn/1.x.x/';
+  $HAXCMS->cdn = IAM_PROTOCOL . IAM_BASE_DOMAIN . '/cdn/core/';
   #$HAXCMS->cdn = "https://cdn.webcomponents.psu.edu/cdn/";
   #$HAXCMS->cdn = "https://media.aanda.psu.edu/sites/all/libraries/webcomponents/";  
 }
