@@ -94,6 +94,18 @@ This only prints the suggested stanza to the console - it does not write any fil
 
 After enabling, verify both the homepage and a deep link resolve dynamically (e.g. `https://<domain>/` and `https://<domain>/some-page`).
 
+## Browser cache headers
+
+Built HAX modules (`build/es6/...`) are cached by browsers for 30 days, and the magic script (`build.js`) is revalidated on every load. The core's `.htaccess` sets both. `build.js` carries a build ID that makes a browser refetch the modules after a deploy (haxtheweb/issues#2961). Revalidation needs real validators from Apache: no faked `Last-Modified` and no stripped ETags. ELMS:LN-era tuning (`zzz_performance.conf`) did both.
+
+```bash
+sudo bash scripts/utilities/check-cache-headers.sh                     # scan the config Apache loads
+sudo bash scripts/utilities/check-cache-headers.sh --url https://<host>/cdn/1.x.x/   # also probe the live core
+sudo bash scripts/utilities/check-cache-headers.sh --fix               # comment out the offending lines, configtest, reload
+```
+
+`--fix` keeps a `.haxiam-bak` copy of each file it changes and restores them if `configtest` fails. The installer and upgrader run the scan as a report-only step.
+
 ## Security
 
 Recurring security audits of this repo start from `SECURITY-AUDIT.md` (read order, scope, commands, regression guards, reporting convention); the current audit state lives in `security_best_practices_report.md`. Report vulnerabilities privately per the HAX policy (see `haxcms-php/SECURITY.md`), never as public issues.

@@ -44,6 +44,7 @@ install_bold(){ echo "${txtbld}$1${txtreset}"; }
 
 LEDGER="${DIR}/../utilities/install-ledger.sh"
 AZURE_CHECK="${DIR}/../utilities/check-azure-sso.sh"
+CACHE_CHECK="${DIR}/../utilities/check-cache-headers.sh"
 
 # ---------------------------------------------------------------------------
 # Flag defaults.
@@ -752,6 +753,12 @@ if [[ -f "${HA_DIR}/_iamConfig/config.cfg" ]]; then
   chmod 0640 "${HA_DIR}/_iamConfig/config.cfg" 2>/dev/null || true
 fi
 install_green "Permissions applied (scoped to ${HA_DIR}/users|users_sites|_iamConfig/cache + config.cfg)."
+
+# Browser cache headers: report only, never fails the install. Built HAX
+# modules are cached for 30 days and depend on real Last-Modified/ETag
+# validators; this flags server config that fakes or strips them
+# (haxtheweb/issues#2961). Fix with: bash scripts/utilities/check-cache-headers.sh --fix
+bash "${CACHE_CHECK}" || install_red "Cache header check found problems (see above); the install itself is fine."
 
 # ---------------------------------------------------------------------------
 # Final summary (invariant #6).
