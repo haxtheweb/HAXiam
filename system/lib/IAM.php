@@ -67,6 +67,10 @@ class IAM {
     // wc-registry.json must resolve relative to the user sites directory so that
     // site pages can preload it on the front-end; without this the browser fetch 404s
     @symlink('../../cores/' . $core . '/wc-registry.json', $userSitesDir . '/wc-registry.json');
+    // the dependency graph sits beside the registry; each site links
+    // _sites/{site}/wc-registry-graph.json -> ../../wc-registry-graph.json, so it
+    // must exist here too or that link dangles and the browser gets a 403/404
+    @symlink('../../cores/' . $core . '/wc-registry-graph.json', $userSitesDir . '/wc-registry-graph.json');
     // make a config directory
     @mkdir($userDir . '/_config', 0755, TRUE);
     @copy($userDir . '/system/boilerplate/systemsetup/userData.json', $userDir . '/_config/userData.json');
