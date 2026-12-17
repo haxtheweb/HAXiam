@@ -5,7 +5,16 @@
 global $IAM;
 global $HAXCMS;
 $session_data = isset($_SESSION) ? $_SESSION : NULL;
-if (session_status() !== PHP_SESSION_ACTIVE) {
+// Only start a session when this request needs one: the login, OAuth callback
+// and logout scripts (IAM_INTERNALS), a browser that already holds a session
+// cookie, or an Apache-level login (REMOTE_USER / PHP_AUTH_USER) to record.
+// Anonymous readers of open sites and vanity domains get no session, so their
+// responses carry no Set-Cookie and the HAXcms page cache can store them.
+$__iam_needs_session = defined('IAM_INTERNALS')
+  || (isset($_COOKIE[session_name()]) && $_COOKIE[session_name()] !== '')
+  || (isset($_SERVER['REMOTE_USER']) && $_SERVER['REMOTE_USER'] !== '')
+  || (isset($_SERVER['PHP_AUTH_USER']) && $_SERVER['PHP_AUTH_USER'] !== '');
+if ($__iam_needs_session && session_status() !== PHP_SESSION_ACTIVE) {
   // Harden the session cookie: HttpOnly, SameSite=Lax (Lax is required so the
   // top-level redirect back from the IdP still carries the session), Secure
   // over HTTPS, and strict mode so unknown/attacker-chosen IDs are rejected.
@@ -20,10 +29,11 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     'httponly' => true,
     'samesite' => 'Lax',
   ));
+  session_start();
 }
-session_start();
+unset($__iam_needs_session);
 // Restore session data.
-if (!empty($session_data)) {
+if (!empty($session_data) && session_status() === PHP_SESSION_ACTIVE) {
   $_SESSION += $session_data;
 }
 // support for local control of these values off file system
