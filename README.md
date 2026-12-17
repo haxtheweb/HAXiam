@@ -96,12 +96,12 @@ After enabling, verify both the homepage and a deep link resolve dynamically (e.
 
 ## Browser cache headers
 
-Built HAX modules (`build/es6/...`) are cached by browsers for 30 days, and the magic script (`build.js`) is revalidated on every load. The core's `.htaccess` sets both. `build.js` carries a build ID that makes a browser refetch the modules after a deploy (haxtheweb/issues#2961). Revalidation needs real validators from Apache: no faked `Last-Modified` and no stripped ETags. ELMS:LN-era tuning (`zzz_performance.conf`) did both.
+Built HAX modules (`build/es6/...`) are cached by browsers for 30 days, and the magic script (`build.js`) is revalidated on every load. The core's `.htaccess` sets both. `build.js` carries a build ID that makes a browser refetch the modules after a deploy (haxtheweb/issues#2961). Revalidation needs real validators from Apache: no faked `Last-Modified` and no stripped ETags. The core's lifetimes also need to reach the browser: a server-wide `Header set Cache-Control "max-age=..."` inside a `<FilesMatch>` block is applied after the core's `.htaccess` and replaces them, so it has to be `Header setifempty`. ELMS:LN-era tuning (`zzz_performance.conf`) did all three.
 
 ```bash
 sudo bash scripts/utilities/check-cache-headers.sh                     # scan the config Apache loads
-sudo bash scripts/utilities/check-cache-headers.sh --url https://<host>/cdn/1.x.x/   # also probe the live core
-sudo bash scripts/utilities/check-cache-headers.sh --fix               # comment out the offending lines, configtest, reload
+sudo bash scripts/utilities/check-cache-headers.sh --url https://<host>/cdn/core/   # also probe the live core
+sudo bash scripts/utilities/check-cache-headers.sh --fix               # repair the offending lines, configtest, reload
 ```
 
 `--fix` keeps a `.haxiam-bak` copy of each file it changes and restores them if `configtest` fails. The installer and upgrader run the scan as a report-only step.
