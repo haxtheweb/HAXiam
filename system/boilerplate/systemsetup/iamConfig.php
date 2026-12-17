@@ -102,6 +102,19 @@ if ($HAXCMS) {
   $HAXCMS->cdn = IAM_PROTOCOL . IAM_BASE_DOMAIN . '/cdn/core/';
   #$HAXCMS->cdn = "https://cdn.webcomponents.psu.edu/cdn/";
   #$HAXCMS->cdn = "https://media.aanda.psu.edu/sites/all/libraries/webcomponents/";  
+  // Only the iam (editing) host can edit. Site pages on every other host
+  // (open, private, and vanity domains, which Apache marks with
+  // HAXSITE_BASE_URL) tell the front end they are "published", so readers
+  // never load the connection-settings script: no uncached PHP request per
+  // view, and no 404 on vanity domains where no API exists. Needs a HAXcms
+  // core with HAXCMS::$frontEndContext; older cores ignore this.
+  if (property_exists($HAXCMS, 'frontEndContext')) {
+    $__iam_editing_host = isset($_SERVER['HTTP_HOST']) && $_SERVER['HTTP_HOST'] == IAM_EMPOWERED . '.' . IAM_BASE_DOMAIN;
+    if (isset($_SERVER['HAXSITE_BASE_URL']) || !$__iam_editing_host) {
+      $HAXCMS->frontEndContext = 'published';
+    }
+    unset($__iam_editing_host);
+  }
 }
 
 // don't set an enterprise user if we don't have one but check our two logical locations.
