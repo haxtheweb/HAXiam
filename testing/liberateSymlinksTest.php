@@ -18,6 +18,8 @@
  *   4. users/{user}/wc-registry.json also exists (created by liberate()'s readdir
  *      loop) so the server-side HAXCMS_ROOT fallback in HAXCMS::getWCRegistryJson()
  *      keeps working
+ *   5. users_sites/{user}/wc-registry-graph.json resolves to the core graph, and
+ *      the site-level _sites/{site}/wc-registry-graph.json chain resolves to it
  *
  * Exits 0 on success, non-zero on any failure. Sandbox is cleaned up on exit
  * without following symlinks, so real files outside the sandbox are never touched.
@@ -81,6 +83,8 @@ function buildSandbox($sandbox, $core)
     }
     // the registry file itself
     file_put_contents($coreDir . '/wc-registry.json', '{"test":true}');
+    // and the dependency graph that sits beside it
+    file_put_contents($coreDir . '/wc-registry-graph.json', '{"graph":true}');
     // userData boilerplate is copied during liberate()
     @mkdir($coreDir . '/system/boilerplate/systemsetup', 0755, true);
     touch($coreDir . '/system/boilerplate/systemsetup/userData.json');
@@ -172,6 +176,27 @@ try {
     check(
         $userReal === $coreReal,
         "users/$user/wc-registry.json resolves to core wc-registry.json",
+        $passes,
+        $failures
+    );
+
+    // 5. users_sites/{user}/wc-registry-graph.json resolves to the core graph,
+    //    and the site-level chain _sites/{site}/wc-registry-graph.json ->
+    //    ../../wc-registry-graph.json resolves all the way to it
+    $graphCoreReal = realpath($sandbox . '/cores/' . $core . '/wc-registry-graph.json');
+    $graphLink = $sandbox . '/users_sites/' . $user . '/wc-registry-graph.json';
+    check(is_link($graphLink), "users_sites/$user/wc-registry-graph.json is a symlink", $passes, $failures);
+    check(
+        is_link($graphLink) && realpath($graphLink) === $graphCoreReal,
+        "users_sites/$user/wc-registry-graph.json resolves to core wc-registry-graph.json",
+        $passes,
+        $failures
+    );
+    $siteGraphLink = $siteDir . '/wc-registry-graph.json';
+    @symlink('../../wc-registry-graph.json', $siteGraphLink);
+    check(
+        realpath($siteGraphLink) === $graphCoreReal,
+        "_sites/mysite/wc-registry-graph.json -> ../../wc-registry-graph.json resolves to core",
         $passes,
         $failures
     );
