@@ -12,16 +12,23 @@
 #     headers (the live probe shows both);
 #   - real validators: no faked Last-Modified and no stripped ETag, so a
 #     revalidation is a cheap 304 instead of a full download.
-# ELMS:LN-era Apache tuning (zzz_performance.conf) did both: it set
-# "Last-Modified: Mon, 31 Aug 2009" on every js/css/image file and removed
-# ETags. This script finds that kind of rule in any config Apache loads.
+#   - no server-wide Cache-Control lifetime replacing the core's: a
+#     "Header set Cache-Control max-age=..." in a <FilesMatch> block is applied
+#     after the core .htaccess, so every build file and build.js would get
+#     that lifetime instead of their own.
+# ELMS:LN-era Apache tuning (zzz_performance.conf) did all three: it set
+# "Last-Modified: Mon, 31 Aug 2009" on every js/css/image file, removed
+# ETags, and set a day-long Cache-Control on every js/css file. This script
+# finds that kind of rule in any config Apache loads.
 #
 # Usage (as root):
 #   bash scripts/utilities/check-cache-headers.sh [--fix] [--url <core-url>]
 #     --fix        comment out Last-Modified overrides and ETag removal, set
-#                  "FileETag MTime Size", keep a .haxiam-bak of each changed
-#                  file, run configtest (restoring the backups if it fails)
-#                  and reload Apache gracefully.
+#                  "FileETag MTime Size", turn a Cache-Control lifetime from
+#                  "Header set" into "Header setifempty" (files that send no
+#                  Cache-Control of their own keep that default), keep a
+#                  .haxiam-bak of each changed file, run configtest (restoring
+#                  the backups if it fails) and reload Apache gracefully.
 #     --url URL    also probe the live core, e.g. https://host/cdn/core/
 #                  (the URL build.js is served from). Add --host NAME to send
 #                  a Host header when probing http://localhost.
@@ -42,7 +49,7 @@ while [[ $# -gt 0 ]]; do
     --fix) FIX="yes"; shift ;;
     --url) URL="${2:-}"; shift 2 ;;
     --host) HOST_HEADER="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) echo "check-cache-headers: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -89,6 +96,7 @@ rules = [
   ("last-modified", re.compile(r"^\s*Header\s+(always\s+)?(set|add|append|merge|setifempty)\s+Last-Modified\b", re.I)),
   ("etag-unset", re.compile(r"^\s*Header\s+(always\s+)?unset\s+ETag\b", re.I)),
   ("fileetag-none", re.compile(r"^\s*FileETag\s+None\b", re.I)),
+  ("cache-control-set", re.compile(r"^\s*Header\s+(onsuccess\s+)?set\s+Cache-Control\s[^#]*max-age\s*=\s*0*[1-9]", re.I)),
   ("expires-js", re.compile(r"^\s*ExpiresByType\s+(application|text)/(x-)?javascript\s", re.I)),
   ("expires-default", re.compile(r"^\s*ExpiresDefault\s", re.I)),
 ]
@@ -115,17 +123,21 @@ while IFS=: read -r file line kind text; do
     etag-unset|fileetag-none)
       echo "  FAIL  ${file}:${line} removes ETags (${text})"
       fixable=1; bad_files+=("${file}") ;;
+    cache-control-set)
+      echo "  FAIL  ${file}:${line} sets a Cache-Control lifetime over the core's own (${text}); use setifempty"
+      fixable=1; bad_files+=("${file}") ;;
     expires-js|expires-default)
       if [[ "${expires_on}" == "yes" ]]; then
         warn "${file}:${line} ${text} (mod_expires is on; the core .htaccess overrides it for build files and build.js, but other sites on this server get it)"
       fi ;;
   esac
 done <<<"${findings}"
-if ! grep -qE ':(last-modified|etag-unset|fileetag-none):' <<<"${findings}"; then
-  ok "no Last-Modified overrides or ETag removal in ${#CONF_FILES[@]} config file(s)"
+if ! grep -qE ':(last-modified|etag-unset|fileetag-none|cache-control-set):' <<<"${findings}"; then
+  ok "no Last-Modified overrides, ETag removal or Cache-Control lifetime overrides in ${#CONF_FILES[@]} config file(s)"
 fi
 
-# 3. --fix: comment out the offending lines, keep a backup, configtest, reload
+# 3. --fix: comment out the offending lines (Cache-Control lifetimes become
+#    setifempty instead), keep a backup, configtest, reload
 if [[ "${FIX}" == "yes" && ${#bad_files[@]} -gt 0 ]]; then
   echo "check-cache-headers: fixing"
   # edit the real file, not the conf-enabled symlink Apache lists
@@ -146,6 +158,10 @@ for line in src:
         indent = re.match(r"^\s*", body).group(0)
         out.append(indent + mark + body.strip() + "\n")
         out.append(indent + "FileETag MTime Size\n")
+    elif re.search(r"^\s*Header\s+(onsuccess\s+)?set\s+Cache-Control\s[^#]*max-age\s*=\s*0*[1-9]", body, re.I):
+        indent = re.match(r"^\s*", body).group(0)
+        out.append(indent + "# check-cache-headers.sh: was \"set\", haxtheweb/issues#2961: " + body.strip() + "\n")
+        out.append(re.sub(r"^(\s*Header\s+(?:onsuccess\s+)?)set(\s+Cache-Control\s)", r"\1setifempty\2", body, count=1, flags=re.I) + "\n")
     else:
         out.append(line)
 open(path, "w", encoding="utf-8").write("".join(out))
@@ -164,7 +180,7 @@ open(path, "w", encoding="utf-8").write("".join(out))
     echo "  FAIL  configtest failed after the edit; restored the backups, nothing changed"
   fi
 elif [[ "${FIX}" == "no" && ${#bad_files[@]} -gt 0 ]]; then
-  echo "  run again with --fix to comment those lines out (backups kept, configtest before reload)"
+  echo "  run again with --fix to repair those lines (backups kept, configtest before reload)"
 fi
 [[ ${fixable} -eq 1 ]] && failed=1
 
