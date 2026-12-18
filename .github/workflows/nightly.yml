@@ -48,6 +48,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Drop runner-image apt sources the install does not use
+        # The hosted runner image ships third-party apt repos
+        # (packages.microsoft.com and others). When one of them answers 403 the
+        # installer's apt-get update aborts before any HAXiam code runs
+        # (haxtheweb/issues#3541). The throwaway install only needs Ubuntu's own
+        # archive, so set the rest aside on this disposable runner. Done here,
+        # not in boot.sh, so a scratch machine's apt sources are never touched.
+        run: |
+          sudo mkdir -p /etc/apt/sources.list.d.nightly-disabled
+          for f in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -e "$f" ] || continue
+            if ! grep -qE 'ubuntu\.com|apt-mirrors\.txt|launchpadcontent\.net' "$f"; then
+              echo "Disabling $f"
+              sudo mv "$f" /etc/apt/sources.list.d.nightly-disabled/
+            fi
+          done
       - name: Boot throwaway HAXiam
         id: boot
         env:

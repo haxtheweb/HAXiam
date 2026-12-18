@@ -5,8 +5,11 @@
  * Writes a job summary from testing/nightly/flows.php's report and, when the
  * HAX_ISSUES_TOKEN secret is set (Issues: read and write on haxtheweb/issues),
  * opens or comments on one `[nightly] haxiam: <check>` issue per failing check
- * there, the same way the fuzz nightlies do. Without the token it only notes
- * that filing was skipped; the failing workflow step is what turns the run red.
+ * there, the same way the fuzz nightlies do. A check that passes again closes
+ * its open issue with a comment pointing at the passing run, so one-off
+ * failures (a flaky runner mirror, say) do not linger. Without the token it
+ * only notes that filing was skipped; the failing workflow step is what turns
+ * the run red.
  *
  * Usage: php file-issues.php [--report report.json] [--failed-step <name>]...
  *          [--scope haxcms-php]
@@ -20,12 +23,19 @@ const PREFIX = '[nightly] haxiam: ';
 $opts = getopt('', array('report:', 'failed-step:', 'scope:'));
 $scope = isset($opts['scope']) ? trim($opts['scope']) : '';
 $failures = array();
+// Checks this run actually exercised and saw pass. Only these may close an
+// issue: a check that never ran (boot failed, say) proves nothing.
+$passed = array();
+$reportRan = false;
 if (isset($opts['report']) && is_file($opts['report'])) {
     $report = json_decode((string) file_get_contents($opts['report']), true);
-    if (is_array($report) && isset($report['checks'])) {
+    if (is_array($report) && isset($report['checks']) && is_array($report['checks'])) {
+        $reportRan = true;
         foreach ($report['checks'] as $name => $c) {
             if (!empty($c['failures'])) {
                 $failures[$name] = $c['failures'];
+            } else {
+                $passed[] = (string) $name;
             }
         }
     }
@@ -34,6 +44,15 @@ $steps = isset($opts['failed-step']) ? (array) $opts['failed-step'] : array();
 foreach ($steps as $step) {
     if ($step !== '' && !isset($failures[$step])) {
         $failures[$step] = array("The `$step` step failed; see the run log.");
+    }
+}
+// The flow report only exists when boot succeeded, and the unit tests run
+// right after boot, so a report means both steps ran.
+if ($reportRan) {
+    foreach (array('boot', 'unit tests') as $step) {
+        if (!isset($failures[$step])) {
+            $passed[] = $step;
+        }
     }
 }
 
@@ -56,12 +75,12 @@ say('## HAXiam nightly' . ($scope !== '' ? " ($scope)" : ''));
 say('');
 if (!count($failures)) {
     say('All checks passed against a throwaway install with the mock identity provider.');
-    exit(0);
-}
-foreach ($failures as $check => $list) {
-    say("- **$check**");
-    foreach ($list as $f) {
-        say('  - ' . str_replace(array("\r", "\n"), ' ', $f));
+} else {
+    foreach ($failures as $check => $list) {
+        say("- **$check**");
+        foreach ($list as $f) {
+            say('  - ' . str_replace(array("\r", "\n"), ' ', $f));
+        }
     }
 }
 say('');
@@ -95,6 +114,9 @@ function github($token, $method, $path, $body = null)
 
 $token = getenv('HAX_ISSUES_TOKEN') ?: '';
 if ($token === '') {
+    if (!count($failures)) {
+        exit(0);
+    }
     say('Issue filing skipped: the `HAX_ISSUES_TOKEN` secret is not set here (it needs Issues: read and write on ' . ISSUES_REPO . ').');
     exit(0);
 }
@@ -106,8 +128,40 @@ try {
     say('- Searching for existing issues failed: `' . $e->getMessage() . '`');
     exit(0);
 }
+function issueTitle($scope, $check)
+{
+    return PREFIX . ($scope !== '' ? $scope . ' ' : '') . $check;
+}
+function findOpen($open, $title)
+{
+    foreach ($open as $item) {
+        if (isset($item['title']) && $item['title'] === $title) {
+            return $item;
+        }
+    }
+    return null;
+}
+foreach (array_unique($passed) as $check) {
+    $existing = findOpen($open, issueTitle($scope, $check));
+    if (!$existing) {
+        continue;
+    }
+    try {
+        github($token, 'POST', '/repos/' . ISSUES_REPO . '/issues/' . $existing['number'] . '/comments', array(
+            'body' => 'The HAXiam nightly passed this check again at commit `' . $sha . '`'
+                . ($runUrl !== '' ? ' (' . $runUrl . ')' : '') . '. Closing; a new failure opens a fresh issue.',
+        ));
+        github($token, 'PATCH', '/repos/' . ISSUES_REPO . '/issues/' . $existing['number'], array(
+            'state' => 'closed',
+            'state_reason' => 'completed',
+        ));
+        say("- Closed {$existing['html_url']}: `$check` passed again");
+    } catch (Throwable $e) {
+        say("- Closing the issue for `$check` failed: `" . $e->getMessage() . '`');
+    }
+}
 foreach ($failures as $check => $list) {
-    $title = PREFIX . ($scope !== '' ? $scope . ' ' : '') . $check;
+    $title = issueTitle($scope, $check);
     $body = implode("\n", array(
         'The HAXiam nightly failed this check against a throwaway CI install (mock identity provider, no live deployment).',
         '',
@@ -124,13 +178,7 @@ foreach ($failures as $check => $list) {
         'Reproduce on a scratch machine: `sudo -E env HAXIAM_NIGHTLY_ALLOW_LOCAL=1 bash testing/nightly/boot.sh && sudo php testing/nightly/flows.php`',
     ));
     try {
-        $existing = null;
-        foreach ($open as $item) {
-            if (isset($item['title']) && $item['title'] === $title) {
-                $existing = $item;
-                break;
-            }
-        }
+        $existing = findOpen($open, $title);
         if ($existing) {
             github($token, 'POST', '/repos/' . ISSUES_REPO . '/issues/' . $existing['number'] . '/comments', array('body' => $body));
             say("- Commented on {$existing['html_url']} for `$check`");
