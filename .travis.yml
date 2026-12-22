@@ -1,8 +1,8 @@
 language: php
 
 php:
-  - 8.2
-dist: bionic
+  - 8.3
+dist: noble
 os:
   - linux
 matrix:

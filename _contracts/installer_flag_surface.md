@@ -1,13 +1,13 @@
 # Contract: `scripts/install/haxiam-install.sh` flag surface (locked before child-agent launch)
 
-The unified installer invoked by `scripts/install/ubuntu-{20,22,24,26}.sh` wrappers and by `haxiam-jps/manifest.jps`'s `deployApp` action. This contract is committed FIRST so all three child agents implement/talk to the same installer interface.
+The unified installer invoked by `scripts/install/ubuntu{22,24,26}.04.sh` wrappers and by `haxiam-jps/manifest.jps`'s `deployApp` action. This contract is committed FIRST so all three child agents implement/talk to the same installer interface.
 
 ## Invocation patterns
 
 ### Human/IT-user install (interactive or scripted)
 ```bash
 sudo bash scripts/install/haxiam-install.sh \
-  [--distro ubuntu-20.04|ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|auto] \
+  [--distro ubuntu-22.04|ubuntu-24.04|ubuntu-26.04|auto] \
   [--domain example.org] \
   [--le | --skip-le] \
   [--cert /path/to/fullchain.pem --key /path/to/privkey.key] \

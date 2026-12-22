@@ -46,6 +46,7 @@ jobs:
       - name: Unit tests
         run: |
           set -euo pipefail
+          bash testing/phpExtensionsTest.sh
           for t in testing/azureOIDCTest.php testing/liberateSymlinksTest.php; do
             out="$(php "$t" 2>&1)"
             echo "$out"

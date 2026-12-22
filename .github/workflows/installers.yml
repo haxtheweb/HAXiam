@@ -1,0 +1,46 @@
+name: installers
+
+# Runs the installer in a clean container of each supported Ubuntu release and
+# checks that PHP-FPM ends up with every extension HAXiam and HAXcms need.
+on:
+  pull_request:
+    paths:
+      - "scripts/install/**"
+      - "scripts/utilities/**"
+      - ".github/workflows/installers.yml"
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    name: "Ubuntu ${{ matrix.ubuntu }} (PHP ${{ matrix.php }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ubuntu: "22.04", php: "8.3" }
+          - { ubuntu: "24.04", php: "8.3" }
+          - { ubuntu: "26.04", php: "8.5" }
+    container: "ubuntu:${{ matrix.ubuntu }}"
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TERM: xterm
+      PHP: ${{ matrix.php }}
+      UBUNTU: ${{ matrix.ubuntu }}
+    steps:
+      - name: Install what a server image already has
+        run: apt-get update && apt-get install -y sudo git curl ca-certificates uuid-runtime
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Put the source where the installer expects it
+        run: mkdir -p /var/www && cp -a "$PWD" /var/www/iam
+      - name: Run the installer
+        run: bash "/var/www/iam/scripts/install/ubuntu$UBUNTU.sh" --skip-le --non-interactive
+      - name: PHP-FPM loads every extension
+        run: bash /var/www/iam/scripts/utilities/check-php-extensions.sh "$PHP"

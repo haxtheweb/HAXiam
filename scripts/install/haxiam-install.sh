@@ -2,8 +2,8 @@
 # haxiam-install.sh
 #
 # Single unified idempotent installer for HAXiam. Replaces the four
-# scripts/install/ubuntu{20,22,24,26}.sh + scripts/whateveryousayiam.sh
-# pair (still kept as thin wrappers - see scripts/install/ubuntu20.04.sh
+# scripts/install/ubuntu{22,24,26}.sh + scripts/whateveryousayiam.sh
+# pair (still kept as thin wrappers - see scripts/install/ubuntu22.04.sh
 # and siblings). Also invoked from haxiam-jps/manifest.jps deployApp.
 #
 # Flag surface is locked at _contracts/installer_flag_surface.md.
@@ -45,11 +45,12 @@ install_bold(){ echo "${txtbld}$1${txtreset}"; }
 LEDGER="${DIR}/../utilities/install-ledger.sh"
 AZURE_CHECK="${DIR}/../utilities/check-azure-sso.sh"
 CACHE_CHECK="${DIR}/../utilities/check-cache-headers.sh"
+EXTENSION_CHECK="${DIR}/../utilities/check-php-extensions.sh"
 
 # ---------------------------------------------------------------------------
 # Flag defaults.
 # ---------------------------------------------------------------------------
-DISTRO="auto"             # auto | ubuntu-20.04 | ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04
+DISTRO="auto"             # auto | ubuntu-22.04 | ubuntu-24.04 | ubuntu-26.04
 DOMAIN=""                 # optional primary host
 DO_LE="skip"              # skip | run
 CERT_PATH=""              # --cert
@@ -71,7 +72,7 @@ usage() {
   cat <<USAGE
 Usage: sudo bash scripts/install/haxiam-install.sh [flags]
 
-  --distro <auto|ubuntu-20.04|ubuntu-22.04|ubuntu-24.04|ubuntu-26.04>
+  --distro <auto|ubuntu-22.04|ubuntu-24.04|ubuntu-26.04>
   --domain <example.org>
   --le | --skip-le        (default: --skip-le)
   --cert </path/fullchain.pem> --key </path/privkey.key>
@@ -195,20 +196,19 @@ install_bold "[1/8] Pre-flight"
 resolve_distro() {
   if [[ "${DISTRO}" != "auto" ]]; then
     case "${DISTRO}" in
-      ubuntu-20.04|ubuntu-22.04|ubuntu-24.04|ubuntu-26.04) echo "${DISTRO}"; return 0 ;;
-      *) install_red "Unsupported --distro ${DISTRO}. Supported: ubuntu-20.04, 22.04, 24.04, 26.04."; return 1 ;;
+      ubuntu-22.04|ubuntu-24.04|ubuntu-26.04) echo "${DISTRO}"; return 0 ;;
+      *) install_red "Unsupported --distro ${DISTRO}. Supported: ubuntu-22.04, 24.04, 26.04."; return 1 ;;
     esac
   fi
   if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
     . /etc/os-release
     case "${VERSION_ID:-}" in
-      20.04) echo "ubuntu-20.04" ;;
       22.04) echo "ubuntu-22.04" ;;
       24.04) echo "ubuntu-24.04" ;;
       26.04) echo "ubuntu-26.04" ;;
       *)
-        install_red "Unsupported /etc/os-release VERSION_ID=${VERSION_ID:-?}. Supported: ubuntu 20.04/22.04/24.04/26.04."
+        install_red "Unsupported /etc/os-release VERSION_ID=${VERSION_ID:-?}. Supported: ubuntu 22.04/24.04/26.04."
         return 1 ;;
     esac
   else
@@ -220,11 +220,10 @@ RESOLVED_DISTRO="$(resolve_distro)" || exit 1
 install_green "Distro: ${RESOLVED_DISTRO}"
 
 case "${RESOLVED_DISTRO}" in
-  # Ubuntu 20.04's default repos only have PHP 7.4, but composer.json
-  # requires ^8.1. We install php8.1 from the ondrej/php PPA (added in
-  # phase 2 before apt-get install).
-  ubuntu-20.04) PHP_FPM="php8.1-fpm"; PHP_PKGS="php8.1-fpm php8.1-zip php8.1-gd php8.1-xml php8.1-curl php8.1-mbstring php8.1-yaml" ;;
-  ubuntu-22.04) PHP_FPM="php8.1-fpm"; PHP_PKGS="php8.1-fpm php8.1-zip php8.1-gd php8.1-xml php8.1-curl php8.1-mbstring php8.1-yaml" ;;
+  # Ubuntu 22.04's own repos only have PHP 8.1, but HAXcms requires 8.3 or
+  # newer, so php8.3 comes from the ondrej/php PPA (added in phase 2 before
+  # apt-get install).
+  ubuntu-22.04) PHP_FPM="php8.3-fpm"; PHP_PKGS="php8.3-fpm php8.3-zip php8.3-gd php8.3-xml php8.3-curl php8.3-mbstring php8.3-yaml" ;;
   ubuntu-24.04) PHP_FPM="php8.3-fpm"; PHP_PKGS="php8.3-fpm php8.3-zip php8.3-gd php8.3-xml php8.3-curl php8.3-mbstring php8.3-yaml" ;;
   ubuntu-26.04) PHP_FPM="php8.5-fpm"; PHP_PKGS="php8.5-fpm php8.5-zip php8.5-gd php8.5-xml php8.5-curl php8.5-mbstring php8.5-yaml" ;;
 esac
@@ -292,8 +291,9 @@ for p in ${PHP_PKGS} apache2 git brotli certbot python3-certbot-apache ${PHP_FPM
 done
 
 if [[ ${PKG_NEEDED} -eq 1 ]]; then
-  # Ubuntu 20.04 needs the ondrej/php PPA for php8.1-* packages.
-  if [[ "${RESOLVED_DISTRO}" == "ubuntu-20.04" ]]; then
+  # Ubuntu 22.04 needs the ondrej/php PPA for php8.3-* packages.
+  if [[ "${RESOLVED_DISTRO}" == "ubuntu-22.04" ]]; then
+    apt-get update || true
     apt-get install -y software-properties-common || true
     add-apt-repository -y ppa:ondrej/php || true
   fi
@@ -305,6 +305,9 @@ if [[ ${PKG_NEEDED} -eq 1 ]]; then
 else
   install_green "Already present - skipping apt-get."
 fi
+# An installed package can still be turned off for PHP-FPM, so ask PHP-FPM.
+bash "${EXTENSION_CHECK}" "${PHP_FPM//[!0-9.]/}" \
+  || { install_red "PHP-FPM is missing extensions HAXiam needs (see above)."; exit 2; }
 
 # Apache modules - enabled on every distro, idempotent.
 # Required modules — failures here mean PHP won't serve, so exit 2
@@ -323,6 +326,12 @@ a2enconf http2 >/dev/null 2>&1 || true
 # continues serving /var/www/html (the default site) and a successful
 # installer does not make HAXiam reachable (review fix #9).
 VHOST_CONF="/etc/apache2/sites-available/haxiam.conf"
+# A vhost from an install on an older PHP keeps sending requests to that PHP's
+# socket. It may hold the operator's own changes, so say so and leave it.
+if [[ -f "${VHOST_CONF}" ]] && grep -q 'php-\?[0-9.]*-fpm\.sock' "${VHOST_CONF}" \
+  && ! grep -q "${PHP_FPM}\.sock" "${VHOST_CONF}"; then
+  install_red "${VHOST_CONF} still points at another PHP-FPM socket; change it to /run/php/${PHP_FPM}.sock and reload Apache."
+fi
 # Only write the vhost if it doesn't already exist (review previously-missed #4:
 # unconditionally truncating would discard operator customizations on reruns).
 if [[ ! -f "${VHOST_CONF}" ]]; then
@@ -646,7 +655,7 @@ if [[ ${AZ_FLAGS_SET} -eq 3 ]]; then
 AZJSON
   fi
   # Stamp the user's values. Uses python3 for portable JSON edit on the
-  # distro versions we support (Ubuntu 20.04 onward). Falls back to a
+  # distro versions we support (Ubuntu 22.04 onward). Falls back to a
   # perl one-liner if python3 is somehow absent.
   if command -v python3 >/dev/null 2>&1; then
     AZ_TENANT_VAL="${AZ_TENANT}" AZ_CLIENT_VAL="${AZ_CLIENT}" AZ_SECRET_VAL="${AZ_SECRET}" \
