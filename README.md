@@ -27,13 +27,14 @@ This is *not* container based and is instead closer to a WordPress / Drupal conc
 
 ## Quick installation
 ```bash
-curl -fsSL https://raw.githubusercontent.com/haxtheweb/HAXiam/master/scripts/install/ubuntu26.04.sh -o ubuntu26.04.sh && sh ubuntu26.04.sh
+sudo git clone https://github.com/haxtheweb/haxiam.git /var/www/iam
+sudo bash /var/www/iam/scripts/install/haxiam-install.sh
 ```
 
 ## Installation
-There are install scripts for Ubuntu 20, 22, 24, and 26. You can invoke it as follows
+HAXiam installs on Ubuntu 26.04, 24.04 and 22.04. The installer above detects which one it is on; each release also has its own script:
 ```bash
-bash scripts/install/ubuntu26.04.sh
+sudo bash scripts/install/ubuntu26.04.sh
 ```
 
 ## Configuration

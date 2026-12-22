@@ -12,6 +12,8 @@
 #     so two operators (or haxiam-jps auto-upgrade) can't race each other.
 #   * Pre-flight: available disk space >= 500 MB and RAM >= 512 MB; refuse
 #     to start with a one-line remediation if either is short.
+#   * Pre-flight: PHP-FPM loads every extension HAXiam and HAXcms need
+#     (scripts/utilities/check-php-extensions.sh).
 #   * Before mutating the live install, snapshot every existing
 #     _iamConfig/* file into _iamConfig/snapshots/<timestamp>/ with a
 #     manifest.txt of sha256s (pre-upgrade); after each script, append
@@ -114,6 +116,15 @@ preflight_check() {
   return 0
 }
 preflight_check || exit 1
+
+# PHP extensions: a server set up before one was needed never got it, and
+# nothing else re-checks. Stop before anything changes. No PHP-FPM found
+# (exit 2) is only reported: this machine may serve PHP another way.
+bash "${haxiam}/scripts/utilities/check-php-extensions.sh"
+if [[ $? -eq 1 ]]; then
+  upgrade_red "Pre-flight failed: PHP is missing extensions (see above). Nothing was changed; add them and run the upgrade again."
+  exit 1
+fi
 
 # ----------------------------------------------------------------------
 # 4. Snapshot machinery. Manifest is sha256 across every _iamConfig file.
