@@ -174,6 +174,11 @@ echo "== start php-fpm + apache"
 mkdir -p /run/php
 service "php${PHPV}-fpm" restart
 grep -q '^ServerName ' /etc/apache2/apache2.conf || echo 'ServerName localhost' >> /etc/apache2/apache2.conf
+# Everything here is plain http on port 80, but enabling mod_ssl makes Apache
+# listen on 443 as well. GitHub's hosted runners can have a process of their
+# own on 127.0.0.2:443, and Apache then refuses to start at all
+# (haxtheweb/issues#3569). Only this disposable machine's ports.conf changes.
+sed -i -E 's/^([[:space:]]*)Listen[[:space:]]+443\b/\1# haxiam-nightly: Listen 443/' /etc/apache2/ports.conf
 apache2ctl configtest
 # The installer may already have started Apache with apache2ctl (outside
 # systemd), and a systemd restart then stops that copy without starting a new
@@ -184,7 +189,11 @@ for _ in $(seq 1 10); do
   pgrep -x apache2 >/dev/null || break
   sleep 1
 done
-apache2ctl -k start
+if ! apache2ctl -k start; then
+  echo "Apache did not start. Listening on ports 80 and 443:" >&2
+  ss -ltnp '( sport = :80 or sport = :443 )' >&2 || true
+  exit 1
+fi
 for _ in $(seq 1 30); do
   if curl -s -o /dev/null --noproxy '*' --max-time 3 "http://${BASE}/login.php"; then
     echo "HAXiam is up on http://${BASE}/"
