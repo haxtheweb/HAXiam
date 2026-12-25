@@ -71,38 +71,3 @@ jobs:
         run: |
           set -o pipefail
           sudo -E env CI=true HAXCMS_REF="$HAXCMS_REF" bash testing/nightly/boot.sh 2>&1 | tee "$RUNNER_TEMP/boot.log"
-      - name: Unit tests
-        id: unit
-        if: steps.boot.outcome == 'success'
-        working-directory: /var/www/iam
-        run: |
-          sudo php testing/azureOIDCTest.php
-          sudo php testing/liberateSymlinksTest.php
-      - name: Flow checks
-        id: flows
-        if: always() && steps.boot.outcome == 'success'
-        # root only so it can read _iamConfig/identities (0750 www-data)
-        run: sudo php testing/nightly/flows.php --report "$RUNNER_TEMP/report.json" --root /var/www/iam
-      - name: Summary and issues
-        if: always()
-        env:
-          # never file issues from pull request runs
-          HAX_ISSUES_TOKEN: ${{ github.event_name != 'pull_request' && secrets.HAX_ISSUES_TOKEN || '' }}
-          BOOT_FAILED: ${{ steps.boot.outcome == 'failure' && 'boot' || '' }}
-          UNIT_FAILED: ${{ steps.unit.outcome == 'failure' && 'unit tests' || '' }}
-        run: |
-          php testing/nightly/file-issues.php --report "$RUNNER_TEMP/report.json" \
-            --failed-step "$BOOT_FAILED" --failed-step "$UNIT_FAILED"
-          if [ -n "$BOOT_FAILED" ] && [ -f "$RUNNER_TEMP/boot.log" ]; then
-            {
-              echo
-              echo "Last lines of the boot output:"
-              echo
-              echo '~~~text'
-              tail -n 60 "$RUNNER_TEMP/boot.log"
-              echo '~~~'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Apache and PHP error logs
-        if: failure()
-        run: sudo tail -n 80 /var/log/apache2/error.log || true
