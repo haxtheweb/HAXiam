@@ -4,7 +4,7 @@
     "type": "project",
     "license": "Apache-2.0",
     "require": {
-        "php": "^8.1",
+        "php": "^8.3",
         "league/oauth2-client": "^2.6",
         "firebase/php-jwt": "^7.0"
     },

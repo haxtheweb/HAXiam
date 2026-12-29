@@ -32,7 +32,7 @@ sudo bash /var/www/iam/scripts/install/haxiam-install.sh
 ```
 
 ## Installation
-HAXiam installs on Ubuntu 26.04, 24.04 and 22.04. The installer above detects which one it is on; each release also has its own script:
+HAXiam installs on Ubuntu 26.04 and 24.04, with the PHP that ships with each (8.5 and 8.3). The installer above detects which one it is on; each release also has its own script:
 ```bash
 sudo bash scripts/install/ubuntu26.04.sh
 ```
