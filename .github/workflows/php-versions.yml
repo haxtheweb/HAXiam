@@ -19,10 +19,6 @@ jobs:
       matrix:
         php-version: ["8.3", "8.4", "8.5", "8.6"]
     runs-on: ubuntu-latest
-    # 8.6 reaches GA on 2026-11-19; until then it is a release candidate, so a
-    # failure there shows on the run without failing the check. Drop this once
-    # 8.6.0 is out.
-    continue-on-error: ${{ matrix.php-version == '8.6' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
