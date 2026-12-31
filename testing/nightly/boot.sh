@@ -75,6 +75,14 @@ define('IAM_BASE_DOMAIN', '${BASE}');
 define('IAM_EMPOWERED', 'iam');
 define('IAM_PRIVATE', 'courses');
 define('IAM_OPEN', 'oer');
+// what an instance decides about plugins, for the checks in flows.php
+global \$HAXCMS;
+if (\$HAXCMS) {
+  \$HAXCMS->config->pluginOverrides = array(
+    'sitePlugins' => array('nasa', 'glossary', 'youtube', 'flickr'),
+    'settings' => array('youtube' => array('apiKey' => 'NIGHTLY-INSTANCE-KEY')),
+  );
+}
 IAMCFG
 
 echo "== real installer"

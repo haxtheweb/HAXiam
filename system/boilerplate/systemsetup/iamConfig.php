@@ -48,6 +48,28 @@ else {
   define('IAM_OPEN', 'oer');
 }
 $IAM->HAXcmsInit($HAXCMS);
+// --------------------------------------------------------------------------
+// Plugins, for everyone on this instance (README, Plugins). Nobody can see or
+// change this from their own space. A plugin that needs a key stays hidden
+// until its key is here. To use it, take the comment marks off and edit; or
+// put the same lines in /var/IAMCONFIG.php, but not in both.
+// if ($HAXCMS) {
+//   $HAXCMS->config->pluginOverrides = array(
+//     // the plugins site owners can turn on; without this list: log and nasa
+//     'sitePlugins' => array('log', 'nasa', 'youtube'),
+//     'settings' => array(
+//       'youtube' => array('apiKey' => 'KEY'),
+//     ),
+//   );
+//   // the mail server plugins send with (README, Mail)
+//   $HAXCMS->config->mail = array(
+//     'host' => 'smtp.example.edu',
+//     'username' => 'hax',
+//     'password' => 'PASSWORD',
+//     'fromAddress' => 'hax@example.edu',
+//     'fromName' => 'HAX',
+//   );
+// }
 $IAM->enterprise->iamUrl = IAM_PROTOCOL . IAM_EMPOWERED . '.' . IAM_BASE_DOMAIN . '/';
 // logout.php destroys the local session + cookies, then redirects to the IdP logout.
 $IAM->enterprise->logout = '/logout.php';
