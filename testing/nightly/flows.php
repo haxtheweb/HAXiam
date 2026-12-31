@@ -453,7 +453,7 @@ if (want('plugins')) {
             list($r, $by) = $list();
             $offered = array_keys(array_filter($by, function ($p) { return !empty($p['offered']); }));
             sort($offered);
-            ok($r['status'] === 200 && $offered === array('glossary', 'nasa', 'youtube'),
+            ok($r['status'] === 200 && $offered === array('glossary', 'log', 'nasa', 'youtube'),
                 "$user is offered the instance's plugins, without the one whose key is not set", 'HTTP ' . $r['status'] . ' ' . implode(', ', $offered));
             ok($by && !isset($by['flickr']), "flickr, which waits for a key, is not listed for $user");
             foreach (array('flickr', 'webhooks') as $id) {
@@ -473,6 +473,66 @@ if (want('plugins')) {
             ok($own['status'] === 409, "$user cannot replace the key", 'HTTP ' . $own['status']);
             exec('grep -rlF ' . escapeshellarg($KEY) . ' ' . escapeshellarg("$root/users/$user/_config") . ' ' . escapeshellarg("$root/users_sites/$user") . ' 2>/dev/null', $found);
             ok(count($found) === 0, "the key is in no file of $user's", implode(', ', $found));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// system cron runs everyone's scheduled jobs, and nothing else does (haxtheweb/issues#3581)
+if (want('scheduled jobs')) {
+    check_group('scheduled jobs');
+    if (!is_file("$root/cores/HAXcms-1.x.x/system/backend/php/lib/HAXCMSSchedulerSpaces.php")) {
+        echo "info  this core does not run a HAXiam's jobs yet (haxtheweb/issues#3581); skipped\n";
+    } else {
+        $line = (string) @file_get_contents('/etc/cron.d/haxiam-schedules');
+        $setUp = ok(preg_match('#^\*/5 \* \* \* \* (\S+) php (\S+/run-schedules\.php) #m', $line, $m) === 1, 'the installer sets up cron', $line);
+        $script = $setUp ? $m[2] : '';
+        $as = $setUp ? $m[1] : 'www-data';
+        $cron = function ($args = '') use ($as, $script) {
+            exec('runuser -u ' . escapeshellarg($as) . ' -- php ' . escapeshellarg($script) . " --json $args 2>&1", $out, $code);
+            $json = json_decode((string) end($out), true);
+            return array(is_array($json) ? $json : array(), $code, implode("\n", $out));
+        };
+        $people = array('alice' => array($alice, 'alicesite'), 'bob' => array($bob, 'bobsite'));
+        foreach ($people as $user => $who) {
+            $tok = session_tokens($who[0], $user, $who[1]);
+            $on = api($who[0], 'POST', "/$user/sites/{$who[1]}/x/api/v1/plugins/log/enable", $tok, '{}', isset($tok['siteToken']) ? $tok['siteToken'] : '');
+            ok($on['status'] === 200, "$user turns on a plugin with a job", 'HTTP ' . $on['status'] . ' ' . substr($on['body'], 0, 200));
+        }
+        list($r, $code, $said) = $cron();
+        ok($code === 0 && isset($r['ran'], $r['broken']) && $r['ran'] === array() && $r['broken'] === array(), 'the first run plans, and runs nothing', $said);
+        $state = function ($user) use ($root) {
+            return json_decode((string) @file_get_contents("$root/users/$user/_config/schedules/state.json"), true);
+        };
+        $job = function ($site) { return "site/$site:log:rotate"; };
+        ok(isset($state('alice')['jobs'][$job('alicesite')]) && !isset($state('alice')['jobs'][$job('bobsite')]), "alice's space knows her job and not bob's", json_encode($state('alice')));
+        list($r) = $cron();
+        ok(isset($r['ran']) && $r['ran'] === array(), 'nothing is due, so nothing runs');
+        $s = $state('alice');
+        if (isset($s['jobs'][$job('alicesite')])) {
+            // alice's job is due now
+            $s['jobs'][$job('alicesite')]['next'] = 1;
+            file_put_contents("$root/users/alice/_config/schedules/state.json", json_encode($s));
+            $due = json_decode((string) file_get_contents("$root/users/alice/_config/schedules/due.json"), true);
+            file_put_contents("$root/users/alice/_config/schedules/due.json", json_encode(array('at' => 1) + $due));
+            $bobs = $state('bob');
+            $people['alice'][0]->request('GET', "http://iam.$base/alice/sites/alicesite/");
+            $visitor->request('GET', "http://oer.$base/alice/sites/alicesite/");
+            sleep(1);
+            ok(!isset($state('alice')['jobs'][$job('alicesite')]['last']), 'a page request starts no job');
+            list($r, $code, $said) = $cron();
+            ok($code === 0 && isset($r['ran']) && $r['ran'] === array('alice/' . $job('alicesite')), "cron runs alice's job and no other", $said);
+            ok(!empty($state('alice')['jobs'][$job('alicesite')]['ok']), 'and it is written down in her space');
+            ok($state('bob') === $bobs, "bob's space was not opened");
+            $files = array();
+            exec('find ' . escapeshellarg("$root/users") . ' ' . escapeshellarg("$root/users_sites") . ' -user root ! -type l ! -path ' . escapeshellarg("$root/users/.*") . ' 2>/dev/null', $files);
+            ok(count(preg_grep('#/(schedules|_sites)/#', $files)) === 0, 'and left no file the web server cannot change', implode(', ', array_slice($files, 0, 5)));
+            exec('php ' . escapeshellarg($script) . ' 2>&1', $rootSaid, $rootCode);
+            ok($rootCode === 1 && strpos(implode("\n", $rootSaid), 'not as root') !== false, 'it refuses to run as root', implode("\n", $rootSaid));
+            list(, $code) = $cron('--iamUser=' . escapeshellarg('../alice'));
+            ok($code === 1, 'a name that is not a space is refused');
+            $api = api($alice, 'GET', '/alice/system/api/v1/configuration/schedules', session_tokens($alice, 'alice'));
+            ok(in_array($api['status'], array(401, 403, 404), true) && strpos($api['body'], 'rotate') === false, 'the jobs are not listed in a space', 'HTTP ' . $api['status']);
         }
     }
 }

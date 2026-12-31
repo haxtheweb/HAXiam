@@ -278,3 +278,6 @@ upgrade_green "Post-upgrade health check ok: HTTP ${HEALTH_CODE} from ${HEALTH_U
 # (haxtheweb/issues#2961). Fix with: bash scripts/utilities/check-cache-headers.sh --fix
 bash "${haxiam}/scripts/utilities/check-cache-headers.sh" \
   || upgrade_red "Cache header check found problems (see above); the upgrade itself is fine."
+# Scheduled jobs: report only, so an upgrade never changes the server's cron
+# (haxtheweb/issues#3581).
+bash "${haxiam}/scripts/utilities/schedule-jobs.sh" --check || true

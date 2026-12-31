@@ -46,6 +46,7 @@ LEDGER="${DIR}/../utilities/install-ledger.sh"
 AZURE_CHECK="${DIR}/../utilities/check-azure-sso.sh"
 CACHE_CHECK="${DIR}/../utilities/check-cache-headers.sh"
 EXTENSION_CHECK="${DIR}/../utilities/check-php-extensions.sh"
+SCHEDULE_JOBS="${DIR}/../utilities/schedule-jobs.sh"
 
 # ---------------------------------------------------------------------------
 # Flag defaults.
@@ -281,7 +282,7 @@ source "${CONFIG_FILE}"
 # ---------------------------------------------------------------------------
 install_bold "[2/8] System packages"
 PKG_NEEDED=0
-for p in ${PHP_PKGS} apache2 git brotli certbot python3-certbot-apache ${PHP_FPM}; do
+for p in ${PHP_PKGS} apache2 git brotli cron certbot python3-certbot-apache ${PHP_FPM}; do
   if ! dpkg-query -W -f='${Status}' "${p}" 2>/dev/null | grep -q "install ok installed"; then
     PKG_NEEDED=1
     break
@@ -291,7 +292,7 @@ done
 if [[ ${PKG_NEEDED} -eq 1 ]]; then
   apt-get update \
     || { install_red "apt-get update failed."; exit 2; }
-  apt-get install -y ${PHP_PKGS} apache2 git brotli certbot python3-certbot-apache ${PHP_FPM} \
+  apt-get install -y ${PHP_PKGS} apache2 git brotli cron certbot python3-certbot-apache ${PHP_FPM} \
     || { install_red "apt-get install failed"; exit 2; }
   install_green "apt-get install ok."
 else
@@ -760,6 +761,10 @@ install_green "Permissions applied (scoped to ${HA_DIR}/users|users_sites|_iamCo
 # validators; this flags server config that fakes or strips them
 # (haxtheweb/issues#2961). Fix with: bash scripts/utilities/check-cache-headers.sh --fix
 bash "${CACHE_CHECK}" || install_red "Cache header check found problems (see above); the install itself is fine."
+
+# System cron runs everyone's scheduled jobs (haxtheweb/issues#3581). Never
+# fails the install, and leaves a file that is already there alone.
+bash "${SCHEDULE_JOBS}" || install_red "Scheduled jobs are not set up (see above); the install itself is fine."
 
 # ---------------------------------------------------------------------------
 # Final summary (invariant #6).

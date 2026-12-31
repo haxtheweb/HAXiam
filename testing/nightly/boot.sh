@@ -79,7 +79,7 @@ define('IAM_OPEN', 'oer');
 global \$HAXCMS;
 if (\$HAXCMS) {
   \$HAXCMS->config->pluginOverrides = array(
-    'sitePlugins' => array('nasa', 'glossary', 'youtube', 'flickr'),
+    'sitePlugins' => array('nasa', 'glossary', 'youtube', 'flickr', 'log'),
     'settings' => array('youtube' => array('apiKey' => 'NIGHTLY-INSTANCE-KEY')),
   );
 }
