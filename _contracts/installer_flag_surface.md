@@ -47,6 +47,7 @@ sudo bash scripts/install/haxiam-install.sh --distro auto --skip-le --non-intera
    - `_iamConfig/azure.json` (if not present, with `enabled:false`)
    - `vendor/` (via `composer install` if absent)
    - `_iamConfig/SYSTEM_VERSION.txt` (only advanced if it equals the new code version)
+   - `/etc/cron.d/haxiam-schedules` (if not present, by `scripts/utilities/schedule-jobs.sh`)
 3. Exit codes are stable:
    - `0` success
    - `1` pre-flight failure

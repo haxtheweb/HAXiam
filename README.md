@@ -106,6 +106,23 @@ if ($HAXCMS) {
 
 `port` is 587 and `security` is `starttls` unless you set them. Links in the messages go to the editing address (`IAM_PROTOCOL`, `IAM_EMPOWERED` and `IAM_BASE_DOMAIN`). A setting that is not right turns mail off and is named in the PHP error log.
 
+## Scheduled jobs
+
+Some plugins do work on a schedule: Forms deletes answers older than a site keeps them, and Publish Scheduler publishes pages at the times their authors set. On HAXiam system cron starts that work for everyone. The installer sets it up. On a server that was installed before this, run it once:
+
+```bash
+sudo bash /var/www/iam/scripts/utilities/schedule-jobs.sh
+```
+
+It writes `/etc/cron.d/haxiam-schedules`, and leaves that file alone once it is there. Every five minutes the core looks at each person's space and opens only the ones with something due. Nothing a visitor or site owner does starts a job.
+
+- What went wrong is in the system log: `journalctl -t haxiam-schedules`.
+- To see one person's jobs: `sudo -u www-data php /var/www/iam/cores/HAXcms-1.x.x/system/backend/php/scripts/run-schedules.php --list --iamUser=<name>`.
+- To stop them, delete the line that starts with `*/5` but keep the file, so an install does not write it again.
+- Times are in the time zone PHP is set to on the command line (`date.timezone`).
+
+It needs a haxcms-php core with [haxtheweb/issues#3581](https://github.com/haxtheweb/issues/issues/3581).
+
 ## Vanity domains
 A "vanity domain" is a custom domain (e.g. `haxtheweb.org`) that serves a single site out of a HAXiam deployment, instead of being reached via `https://your-iam-domain/<user>/sites/<site>/`. `haxtheweb.org` itself is served this way and has always worked correctly because its vhost follows the pattern below.
 
