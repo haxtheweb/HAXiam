@@ -430,6 +430,54 @@ $r = api($anon, 'GET', '/alice/system/api/v1/sites', null);
 ok($r['status'] === 401 || $r['status'] === 403, 'an anonymous caller cannot list alice\'s sites', 'HTTP ' . $r['status']);
 
 // ---------------------------------------------------------------------------
+// what the instance decides about plugins (boot.sh writes it in /var/IAMCONFIG.php)
+if (want('plugins')) {
+    check_group('plugins');
+    if (!is_file("$root/cores/HAXcms-1.x.x/system/backend/php/lib/plugins/HAXCMSPluginInstance.php")) {
+        echo "info  this core does not read the instance's plugin settings yet (haxtheweb/issues#3561); skipped\n";
+    } else {
+        $KEY = 'NIGHTLY-INSTANCE-KEY';
+        foreach (array(array($alice, 'alice', 'alicesite'), array($bob, 'bob', 'bobsite')) as $who) {
+            list($b, $user, $site) = $who;
+            $tok = session_tokens($b, $user, $site);
+            $st = is_array($tok) && isset($tok['siteToken']) ? $tok['siteToken'] : '';
+            $at = "/$user/sites/$site/x/api/v1/plugins";
+            $list = function () use ($b, $at, $tok, $st) {
+                $r = api($b, 'GET', $at, $tok, null, $st);
+                $by = array();
+                foreach (isset($r['json']['data']) && is_array($r['json']['data']) ? $r['json']['data'] : array() as $p) {
+                    $by[$p['id']] = $p;
+                }
+                return array($r, $by);
+            };
+            list($r, $by) = $list();
+            $offered = array_keys(array_filter($by, function ($p) { return !empty($p['offered']); }));
+            sort($offered);
+            ok($r['status'] === 200 && $offered === array('glossary', 'nasa', 'youtube'),
+                "$user is offered the instance's plugins, without the one whose key is not set", 'HTTP ' . $r['status'] . ' ' . implode(', ', $offered));
+            ok($by && !isset($by['flickr']), "flickr, which waits for a key, is not listed for $user");
+            foreach (array('flickr', 'webhooks') as $id) {
+                $no = api($b, 'POST', "$at/$id/enable", $tok, '{}', $st);
+                ok($no['status'] === 409, "$user cannot turn on $id", 'HTTP ' . $no['status']);
+            }
+            $no = api($b, 'POST', "/$user/system/api/v1/plugins/webhooks/enable", $tok, '{}');
+            ok(in_array($no['status'], array(401, 403), true), "$user cannot turn a plugin on for a whole space", 'HTTP ' . $no['status']);
+            $on = api($b, 'POST', "$at/youtube/enable", $tok, '{}', $st);
+            list($r2, $by) = $list();
+            ok($on['status'] === 200 && isset($by['youtube']) && $by['youtube']['status'] === 'active',
+                "$user turns YouTube on with the instance's key", 'HTTP ' . $on['status'] . ' ' . (isset($by['youtube']) ? $by['youtube']['status'] : 'not listed'));
+            $set = api($b, 'GET', "$at/youtube/settings", $tok, null, $st);
+            $page = $b->request('GET', "http://iam.$base/$user/sites/$site/");
+            ok(strpos($on['body'] . $r2['body'] . $set['body'] . $page['body'], $KEY) === false, "the key is in nothing $user's browser gets");
+            $own = api($b, 'POST', "$at/youtube/settings", $tok, array('values' => array('apiKey' => 'MINE')), $st);
+            ok($own['status'] === 409, "$user cannot replace the key", 'HTTP ' . $own['status']);
+            exec('grep -rlF ' . escapeshellarg($KEY) . ' ' . escapeshellarg("$root/users/$user/_config") . ' ' . escapeshellarg("$root/users_sites/$user") . ' 2>/dev/null', $found);
+            ok(count($found) === 0, "the key is in no file of $user's", implode(', ', $found));
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 if (want('header size')) {
     check_group('header size');
     // a long working session: many reloads of the editor + a few sites + logins

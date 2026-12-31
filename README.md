@@ -65,6 +65,47 @@ Recommended pattern: manage `_iamConfig/skeletons` as its own Git repository (or
 
 If you prefer tracking this in the main HAXiam repository, update `.gitignore` carefully so only `_iamConfig/skeletons` is versioned and other `_iamConfig` files remain ignored.
 
+## Plugins
+
+Site owners turn plugins on in Site Settings › Plugins. What they can choose from, and any key a plugin needs, is set once for the whole instance, in `_iamConfig/iamConfig.php` or `/var/IAMCONFIG.php` (after `$HAXCMS` exists, so inside the `if`):
+
+```php
+if ($HAXCMS) {
+  $HAXCMS->config->pluginOverrides = array(
+    'sitePlugins' => array('log', 'nasa', 'youtube', 'forms'),
+    'settings' => array(
+      'youtube' => array('apiKey' => 'KEY'),
+    ),
+  );
+}
+```
+
+- **`sitePlugins`** lists the plugins site owners are offered. Without it they are offered `log` and `nasa`. A site that already has another plugin on keeps it. `array('webhooks' => false)` instead offers everything but the ones named.
+- **`settings`** sets a plugin's settings for everyone, by the names in the plugin's own settings form. They win over a site's own value, leave the site's form, and are never sent to a browser or written into anyone's space.
+- **A plugin that needs a key is hidden until its key is here**, and turning it on is refused. Take the key away and the plugin stops and hides; put it back and it works again on the sites that had it on.
+- YouTube, Vimeo, Flickr, Giphy and Unsplash keys in `_iamConfig/config.json` still give everyone those searches without a plugin. Once a key is set here and the plugin is offered, only sites that turn the plugin on have that search.
+- The Workbench's own Plugins page stays hidden, because it is for the whole install.
+
+An upgrade never changes your `_iamConfig/iamConfig.php`, so add this by hand. It needs a haxcms-php core with [haxtheweb/issues#3561](https://github.com/haxtheweb/issues/issues/3561).
+
+## Mail
+
+Plugins such as Forms can email a site's owner through one mail server for the instance:
+
+```php
+if ($HAXCMS) {
+  $HAXCMS->config->mail = array(
+    'host' => 'smtp.example.edu',
+    'username' => 'hax',
+    'password' => 'PASSWORD',
+    'fromAddress' => 'hax@example.edu',
+    'fromName' => 'HAX',
+  );
+}
+```
+
+`port` is 587 and `security` is `starttls` unless you set them. Links in the messages go to the editing address (`IAM_PROTOCOL`, `IAM_EMPOWERED` and `IAM_BASE_DOMAIN`). A setting that is not right turns mail off and is named in the PHP error log.
+
 ## Vanity domains
 A "vanity domain" is a custom domain (e.g. `haxtheweb.org`) that serves a single site out of a HAXiam deployment, instead of being reached via `https://your-iam-domain/<user>/sites/<site>/`. `haxtheweb.org` itself is served this way and has always worked correctly because its vhost follows the pattern below.
 
