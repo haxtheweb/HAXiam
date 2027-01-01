@@ -78,6 +78,7 @@ jobs:
         run: |
           sudo php testing/azureOIDCTest.php
           sudo php testing/liberateSymlinksTest.php
+          sudo php testing/loginReturnTest.php
       - name: Flow checks
         id: flows
         if: always() && steps.boot.outcome == 'success'

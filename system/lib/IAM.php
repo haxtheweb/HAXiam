@@ -146,10 +146,52 @@ class IAM {
     $context->directories = $nextDirs;
   }
   /**
+   * The page of a site someone signs in from, kept while they are at the
+   * campus sign-in. Call once the session is open.
+   * Security (SEC-REDIRECT): only a page of a site on this HAXiam, never an
+   * address: a login link can't send someone to another host.
+   */
+  public static function rememberReturn($path) {
+    unset($_SESSION['HAXIAM_RETURN']);
+    if (
+      is_string($path) &&
+      strlen($path) <= 2000 &&
+      preg_match('#^/([^/]+)/sites/[A-Za-z0-9._-]+(/[A-Za-z0-9._~%-]+)*/?$#D', $path, $found) === 1 &&
+      self::isValidUserName($found[1]) &&
+      preg_match('#(^|/)(\.|%2e){1,2}(/|$)#i', $path) !== 1
+    ) {
+      $_SESSION['HAXIAM_RETURN'] = $path;
+    }
+  }
+  /**
+   * Where someone who just signed in goes: the page they came from, once, or
+   * their own space. Under iam, a site that isn't theirs sends them on to its
+   * public address.
+   */
+  public static function takeReturn($user) {
+    $path = isset($_SESSION['HAXIAM_RETURN']) && is_string($_SESSION['HAXIAM_RETURN']) ? $_SESSION['HAXIAM_RETURN'] : '';
+    unset($_SESSION['HAXIAM_RETURN']);
+    if ($path === '') {
+      return $user;
+    }
+    list(, $owner, , $site) = explode('/', $path);
+    // a site shared with them is in their own space, where they can edit it
+    $theirs = realpath(IAM_ROOT . '/users_sites/' . $user . '/_sites/' . $site);
+    if ($owner !== $user && $theirs !== false && $theirs === realpath(IAM_ROOT . '/users_sites/' . $owner . '/_sites/' . $site)) {
+      $path = '/' . $user . substr($path, strlen('/' . $owner));
+    }
+    return ltrim($path, '/');
+  }
+  /**
    * Callback for event: haxcms-init
    * Init event for the entire HAXcms environment
    */
   public function HAXcmsInit(&$hax) {
+    // a site's "Log in" link opens the campus sign-in and comes back
+    // (haxtheweb/issues#2345); older cores have no such link
+    if (is_object($hax) && property_exists($hax, 'signInAddress') && defined('IAM_PROTOCOL') && defined('IAM_BASE_DOMAIN')) {
+      $hax->signInAddress = IAM_PROTOCOL . IAM_BASE_DOMAIN . '/login.php';
+    }
     // load in core publishing data
     if (isset($hax->config->publishing) && file_exists(IAM_ROOT . '/_iamConfig/publishing.json')) {
       $publishingData = json_decode(

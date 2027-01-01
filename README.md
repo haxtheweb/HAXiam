@@ -88,6 +88,10 @@ if ($HAXCMS) {
 
 An upgrade never changes your `_iamConfig/iamConfig.php`, so add this by hand. It needs a haxcms-php core with [haxtheweb/issues#3561](https://github.com/haxtheweb/issues/issues/3561).
 
+## Login link on a site
+
+A site's owner can show visitors a small "Log in" link (Site settings, SEO). On the open, private and vanity addresses it goes to `login.php` with the page in `return`, so people sign in on campus and come back to the page they were on. Someone who can edit the site lands on its editing address, anyone else on its public page. Only pages of sites on this HAXiam are accepted in `return`, never another address. There is nothing to set up.
+
 ## Mail
 
 Plugins such as Forms can email a site's owner through one mail server for the instance:

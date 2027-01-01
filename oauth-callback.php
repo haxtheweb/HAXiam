@@ -156,6 +156,6 @@ if (!is_dir(IAM_ROOT . '/users/' . $user)) {
 // is blocked instead of mapping into this space (H2).
 AzureOIDC::bindNewUserIdentity(IAM_ROOT . '/users/' . $user, $_markerPath, $rawIdentity, $oauth_provider->lastOid);
 
-header('Location: ' . $IAM->enterprise->iamUrl . $user);
+header('Location: ' . $IAM->enterprise->iamUrl . IAM::takeReturn($user));
 exit;
 ?>
