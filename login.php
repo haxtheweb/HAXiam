@@ -55,6 +55,11 @@ unset($__sso_err, $__sso_admin_email, $__sso_messages, $__sso_msg, $__sso_contac
 include_once IAM_ROOT . '/cores/' . HAXIAM_ACTIVE_CORE . '/system/backend/php/bootstrapHAX.php';
 include_once $HAXCMS->configDirectory . '/config.php';
 include_once IAM_ROOT . '/_iamConfig/iamConfig.php';
+// the page of a site whose "Log in" link was pressed; a plain visit to this
+// page forgets an older one
+if (session_status() === PHP_SESSION_ACTIVE) {
+	IAM::rememberReturn(isset($_GET['return']) ? $_GET['return'] : '');
+}
 if (isset($IAM->enterprise->userVar)) {
 	// execute setting up the IAM wrapper
 	// Security (H3): set the Secure cookie flag when the request is over TLS so
@@ -67,7 +72,7 @@ if (isset($IAM->enterprise->userVar)) {
 	if (!is_dir(IAM_ROOT . '/users/' . $IAM->enterprise->userVar)) {
 		$IAM->liberate($IAM->enterprise->userVar);
 	}
-	header("Location: " . $IAM->enterprise->iamUrl . $IAM->enterprise->userVar);
+	header("Location: " . $IAM->enterprise->iamUrl . IAM::takeReturn($IAM->enterprise->userVar));
 }
 else {
 	// Azure AD / OIDC bridge (issue #3070, _contracts/azure_json_schema.md

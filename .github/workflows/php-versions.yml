@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           bash testing/phpExtensionsTest.sh
-          for t in testing/azureOIDCTest.php testing/liberateSymlinksTest.php; do
+          for t in testing/azureOIDCTest.php testing/liberateSymlinksTest.php testing/loginReturnTest.php; do
             out="$(php "$t" 2>&1)"
             echo "$out"
             if printf '%s' "$out" | grep -q 'Deprecated:'; then

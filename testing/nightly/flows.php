@@ -192,10 +192,10 @@ function absolute($from, $loc)
  * Returns the hops and the final response. Never follows a redirect off the
  * *.test domain.
  */
-function sso_login(Browser $b, $as, $mode = '', $oid = '')
+function sso_login(Browser $b, $as, $mode = '', $oid = '', $from = '')
 {
     global $base;
-    $url = "http://$base/login.php";
+    $url = $from !== '' ? $from : "http://$base/login.php";
     $hops = array();
     $res = null;
     for ($i = 0; $i < 12; $i++) {
@@ -385,6 +385,33 @@ ok($pub['status'] === 200, 'alice\'s new site is served to visitors on the open 
 $pub = $alice->request('GET', "http://oer.$base/alice/sites/alicesite/");
 ok($pub['status'] >= 300 && $pub['status'] < 400 && strpos($pub['location'], "http://iam.$base/alice/sites/alicesite/") === 0,
     'alice opening her own site on the open host is sent to its editing address', 'HTTP ' . $pub['status'] . ' ' . $pub['location']);
+
+// ---------------------------------------------------------------------------
+// a site's "Log in" link (haxtheweb/issues#2345): out to the campus sign-in
+// and back to the page it was on
+check_group('login link');
+$page = '/alice/sites/alicesite/first/page';
+$back = "http://$base/login.php?return=" . rawurlencode($page);
+$linked = new Browser('alice-link');
+$ll = sso_login($linked, 'alice@example.test', '', 'oid-alice', $back);
+ok($ll['finalUrl'] === "http://iam.$base$page", 'alice comes back to the page she logged in from, on its editing address', hops_text($ll));
+$r = $linked->request('GET', $back);
+ok($r['location'] === "http://iam.$base$page", 'already signed in, the link goes straight there', 'HTTP ' . $r['status'] . ' ' . $r['location']);
+$r = $linked->request('GET', "http://$base/login.php");
+ok($r['location'] === "http://iam.$base/alice", 'and is used once: a plain login goes to her own space', 'HTTP ' . $r['status'] . ' ' . $r['location']);
+$guest = new Browser('bob-link');
+$lg = sso_login($guest, 'bob@example.test', '', 'oid-bob', $back);
+ok($lg['finalUrl'] === "http://oer.$base$page", 'bob, who can\'t edit it, comes back to its public page', hops_text($lg));
+$away = new Browser('alice-away');
+$lw = sso_login($away, 'alice@example.test', '', 'oid-alice', "http://$base/login.php?return=" . rawurlencode('//evil.test/sites/x/'));
+ok(strpos($lw['finalUrl'], "http://iam.$base/alice") === 0, 'an address on another host is not followed', hops_text($lw));
+$pub = $visitor->request('GET', "http://oer.$base/alice/sites/alicesite/");
+if (strpos((string) @file_get_contents("$root/cores/HAXcms-1.x.x/system/backend/php/lib/HAXCMS.php"), 'getSiteSignInUrl') === false) {
+    echo "info  this core does not print the sign-in address yet (haxtheweb/issues#2345); skipped\n";
+} else {
+    ok(strpos($pub['body'], 'globalThis.HAXCMSSignIn="http://' . $base . '/login.php?return=%2Falice%2Fsites%2Falicesite%2F";') !== false,
+        'the public page knows where its link goes');
+}
 
 // ---------------------------------------------------------------------------
 check_group('tenant isolation');
